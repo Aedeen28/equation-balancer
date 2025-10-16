@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Free online chemical equation balancer — easily balance any reaction instantly. Works on phone or desktop." />
+  <meta name="keywords" content="chemical equation balancer, chemistry, online tool, balance equations, stoichiometry" />
+  <meta name="author" content="Your Name" />
+  <title>Chemical Equation Balancer | Free Online Tool</title>
+
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .card {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+      width: 100%;
+      max-width: 500px;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.5em;
+      margin-bottom: 8px;
+    }
+    p.small {
+      text-align: center;
+      color: #475569;
+      margin-bottom: 16px;
+    }
+    textarea {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      resize: none;
+      font-size: 1em;
+    }
+    button {
+      background: #0ea5a4;
+      color: white;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      margin-top: 10px;
+      width: 100%;
+    }
+    button:active {
+      background: #0d9488;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin-top: 12px;
+    }
+    footer {
+      margin-top: 10px;
+      font-size: 0.85em;
+      text-align: center;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Chemical Equation Balancer</h1>
+    <p class="small">Type your equation below and click “Balance.” Works on any device!</p>
+    <textarea id="input" rows="3" placeholder="Example: C2H6 + O2 -> CO2 + H2O"></textarea>
+    <button id="balanceBtn">Balance</button>
+    <pre id="output">(Result will appear here)</pre>
+    <footer>Created by Liwanag, Aedeen Rylee Allen L. • Free & phone friendly</footer>
+  </div>
+
+  <script>
+    // --- simple balancing logic (same core as before) ---
+    const tokenRe = /([A-Z][a-z]?|\\(|\\)|\\d+)/g;
+    function parseFormula(formula){
+      const tokens = Array.from(formula.matchAll(tokenRe)).map(m=>m[1]);
+      let pos=0;
+      function parseSeg(){
+        const c={};
+        while(pos<tokens.length){
+          const t=tokens[pos];
+          if(t==='('){pos++;const inner=parseSeg();let m=1;if(pos<tokens.length&&/\\d+/.test(tokens[pos]))m=parseInt(tokens[pos++]);for(const e in inner)c[e]=(c[e]||0)+inner[e]*m;}
+          else if(t===')'){pos++;break;}
+          else if(/^[A-Z][a-z]?$/.test(t)){const el=t;pos++;let n=1;if(pos<tokens.length&&/\\d+/.test(tokens[pos]))n=parseInt(tokens[pos++]);c[el]=(c[el]||0)+n;}
+          else pos++;
+        }
+        return c;
+      }
+      pos=0;return parseSeg();
+    }
+
+    function gcd(a,b){return b?gcd(b,a%b):Math.abs(a);}
+    function lcmm(arr){return arr.reduce((a,b)=>(a*b)/gcd(a,b));}
+
+    function solve(matrix){
+      const rows=matrix.length,cols=matrix[0].length;
+      let A=matrix.map(r=>r.map(v=>v*1));
+      let r=0,piv=[];
+      for(let c=0;c<cols&&r<rows;c++){
+        let pr=A.findIndex((row,i)=>i>=r&&row[c])>=0?A.findIndex((row,i)=>i>=r&&row[c]):null;
+        if(pr===-1)continue;if(pr!==r)[A[pr],A[r]]=[A[r],A[pr]];
+        const pivv=A[r][c];A[r]=A[r].map(v=>v/pivv);
+        for(let i=0;i<rows;i++){if(i===r)continue;const f=A[i][c];if(!f)continue;A[i]=A[i].map((v,j)=>v-f*A[r][j]);}
+        piv.push(c);r++;
+      }
+      const free=[...Array(cols).keys()].filter(i=>!piv.includes(i));
+      if(!free.length)return null;
+      const x=Array(cols).fill(0);x[free[0]]=1;
+      for(let i=piv.length-1;i>=0;i--){const c=piv[i];let s=0;for(let j=c+1;j<cols;j++)s+=A[i][j]*x[j];x[c]=-s/A[i][c];}
+      const den=lcmm(x.map(v=>1));let res=x.map(v=>v*den);const mult=lcmm(res.map(Math.abs));res=res.map(v=>v*mult);const g=res.reduce((a,b)=>gcd(a,b));return res.map(v=>v/g);
+    }
+
+    function balance(eq){
+      eq=eq.replace(/=>/g,'->').replace(/=/g,'->');
+      const [L,R]=eq.split('->').map(s=>s.trim());
+      const left=L.split('+').map(s=>s.trim()), right=R.split('+').map(s=>s.trim());
+      const sp=left.concat(right);
+      const parsed=sp.map(parseFormula);
+      const els=[...new Set(parsed.flatMap(o=>Object.keys(o)))];
+      const M=els.map(el=>sp.map((_,i)=>i<left.length?(parsed[i][el]||0):-(parsed[i][el]||0)));
+      const sol=solve(M); if(!sol)return 'Error: cannot balance';
+      const fmt=(n,f)=>n===1?f:`${n} ${f}`;
+      return left.map((f,i)=>fmt(sol[i],f)).join(' + ')+' -> '+right.map((f,i)=>fmt(sol[i+left.length],f)).join(' + ');
+    }
+
+    document.getElementById('balanceBtn').onclick=()=>{
+      const eq=document.getElementById('input').value.trim();
+      document.getElementById('output').textContent=eq?balance(eq):'(Enter an equation)';
+    };
+  </script>
+</body>
+</html>
